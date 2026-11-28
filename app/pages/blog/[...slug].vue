@@ -657,12 +657,11 @@ onUnmounted(() => {
 
 .article-title {
   font-family: var(--font-display);
-  /* 大标题只写在文件名里、由页头渲染。3xl(1.875rem) + 700：比正文大一档，
-     靠字体和字重拉层级，而不是靠字号碾压正文。 */
-  font-size: var(--text-3xl);
-  line-height: 1.2;
+  /* 恢复原版：文件名即标题，字号 5xl + 800，保持大标题的视觉分量。 */
+  font-size: var(--text-5xl);
+  line-height: 1.1;
   margin-bottom: var(--space-lg);
-  font-weight: 700;
+  font-weight: 800;
   letter-spacing: -0.03em;
   color: var(--text-primary);
   position: relative;
@@ -1139,7 +1138,11 @@ onUnmounted(() => {
     grid-template-columns: 1fr;
     gap: var(--space-xl);
   }
-  
+
+  .article-title {
+    font-size: var(--text-4xl);
+  }
+
   .sidebar {
     position: relative;
     top: 0;
@@ -1166,6 +1169,7 @@ onUnmounted(() => {
   }
   
   .article-title {
+    font-size: var(--text-3xl);
     overflow-wrap: anywhere;
   }
   
@@ -1244,6 +1248,10 @@ onUnmounted(() => {
 @media (max-width: 640px) {
   .header {
     height: 60px;
+  }
+
+  .article-title {
+    font-size: var(--text-2xl);
   }
   
   .logo {

@@ -43,6 +43,14 @@ export interface LiquidGlassOptions {
    * 1.0 = physically accurate, <1 = subtle, >1 = exaggerated. Default: 1
    */
   displacementScale?: number;
+  /**
+   * Optional cap on the refraction curve peak, expressed as a fraction of edgeWidth.
+   * 0 (default) keeps the full physical curve — byte-for-byte identical to upstream.
+   * A value below ~0.5 keeps the peak inside half the bezel, so sampling never
+   * escapes the element and all four edges show a symmetric compression band.
+   * Only the returned curve is scaled; the Snell formula itself is untouched.
+   */
+  peakRatio?: number;
   /** Specular highlight opacity (0 = invisible, 1 = fully visible). Default: 0.4 */
   specularOpacity?: number;
   /** Specular highlight sharpness exponent (higher = tighter glint). Default: 2 */
@@ -108,6 +116,7 @@ interface ResolvedOpts {
   edgeWidth: number;
   ior: number;
   displacementScale: number;
+  peakRatio: number;
   specularOpacity: number;
   specularHardness: number;
   specularSaturation: number;
@@ -213,6 +222,7 @@ export function computeRefractionCurve(
   edgeWidth: number,
   ior: number,
   sampleCount = 128,
+  peakRatio = 0,
 ): number[] {
   const etaInverse = 1 / ior;
 
@@ -227,7 +237,7 @@ export function computeRefractionCurve(
     ];
   }
 
-  return Array.from({ length: sampleCount }, (_, i) => {
+  const curve = Array.from({ length: sampleCount }, (_, i) => {
     const t = i / sampleCount;
     const height = squircleProfile(t);
     const epsilon = t < 1 ? 1e-4 : -1e-4;
@@ -240,6 +250,18 @@ export function computeRefractionCurve(
     const rayLength = height * edgeWidth + thickness;
     return refracted[0] * (rayLength / refracted[1]);
   });
+
+  // 可选：只把曲线整体线性缩放到给定峰值，形状与相对分布完全不变。
+  // peakRatio = 0 时原样返回，公开 API 与所有未设置的预设逐字节等于上游。
+  if (peakRatio > 0) {
+    const peak = Math.max(...curve.map(Math.abs), 1e-6);
+    const limit = peakRatio * edgeWidth;
+    if (peak > limit) {
+      const k = limit / peak;
+      for (let i = 0; i < curve.length; i++) curve[i] *= k;
+    }
+  }
+  return curve;
 }
 
 // ─── Displacement Map ───────────────────────────────────────────────────────
@@ -457,7 +479,7 @@ function buildFilter(
   const NS = 'http://www.w3.org/2000/svg';
 
   // Compute refraction curve once (depends on physical params, not element size)
-  const refractionCurve = computeRefractionCurve(opts.thickness, opts.edgeWidth, opts.ior);
+  const refractionCurve = computeRefractionCurve(opts.thickness, opts.edgeWidth, opts.ior, 128, opts.peakRatio);
   const maxOffset = Math.max(...refractionCurve.map(v => Math.abs(v)), 1);
 
   const filter = document.createElementNS(NS, 'filter');
@@ -668,6 +690,7 @@ function resolveOptions(raw: LiquidGlassOptions): ResolvedOpts {
     edgeWidth:             raw.edgeWidth ?? raw.bezelWidth ?? 29,
     ior:                   raw.ior ?? raw.refractiveIndex ?? 1.3,
     displacementScale:     raw.displacementScale ?? raw.scaleRatio ?? 1,
+    peakRatio:             raw.peakRatio ?? 0,
     specularOpacity:       raw.specularOpacity ?? 0.4,
     specularHardness:      raw.specularHardness ?? 2,
     specularSaturation:    raw.specularSaturation ?? 4,
@@ -699,6 +722,13 @@ export function liquidGlass(el: HTMLElement, opts: LiquidGlassOptions = {}): Liq
     const raw = getComputedStyle(el).borderTopLeftRadius || '0px';
     const v = parseFloat(raw) || 0;
     o.radius = raw.trim().endsWith('%') ? (v / 100) * Math.min(el.offsetWidth, el.offsetHeight) : v;
+
+    // CSS 会把 9999px / 大百分比这类圆角钳制到元素半高，实际画出来是胶囊。
+    // 位移图烘焙必须用同一个物理半径：否则 innerR2=(9999-29)^2 远超按钮内任意
+    // 像素到圆心的距离，没有任何像素进入环带，位移图整张都是中性 128 ——
+    // 高光和模糊照常显示，但折射彻底消失。这里只对齐半径，不触碰任何折射公式。
+    const half = Math.min(el.offsetWidth, el.offsetHeight) / 2;
+    if (half > 0) o.radius = Math.min(o.radius, half);
   }
 
   // Fallback for unsupported browsers (Safari, Firefox)

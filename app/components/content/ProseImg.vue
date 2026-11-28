@@ -29,6 +29,7 @@
           <div class="lightbox-container" @click.stop>
             <LiquidGlass class="lightbox-glass" preset="lightbox">
               <div
+                ref="scrollWrapper"
                 class="lightbox-content-wrapper"
                 :class="{ 'is-zoomed': zoomed, 'is-portrait': isPortrait }"
               >
@@ -37,6 +38,7 @@
                   :alt="alt"
                   class="lightbox-img"
                   :class="{ 'is-zoomed': zoomed, 'is-portrait': isPortrait }"
+                  :style="displaySize"
                   @load="onLightboxImgLoad"
                   @click.stop="zoomed = !zoomed"
                 />
@@ -67,7 +69,7 @@
 </template>
 
 <script setup>
-import { useScrollLock, useEventListener } from '@vueuse/core'
+import { useScrollLock, useEventListener, useWindowSize } from '@vueuse/core'
 const props = defineProps({
   src: {
     type: String,
@@ -89,9 +91,47 @@ const isExpanded = ref(false)
 const imageError = ref(false)
 // 灯箱点击放大（在"适应屏幕"和"原始尺寸"之间切换）
 const zoomed = ref(false)
-// 竖图：按高度贴合屏幕会把图压得很窄（3000x1000 的图只剩 300px 宽），
-// 所以竖图改成"按宽度铺开 + 面板内纵向滚动"，保证比正文里更大而不是更小。
-const isPortrait = ref(false)
+// 放大态的滚动容器。放大后把视口放到图片中心：初始看到的是主体而不是左上角，
+// 左右/上下仍可滚动查看边缘。布局用 flex-start + margin:auto 保证超宽图两侧都可达。
+const scrollWrapper = ref(null)
+
+// 图片尺寸由 displaySize 内联样式给出，等 DOM 更新后再定位滚动中心。
+watch(zoomed, (v) => {
+  if (!v) return
+  nextTick(() => requestAnimationFrame(() => {
+    const w = scrollWrapper.value
+    if (!w) return
+    w.scrollLeft = (w.scrollWidth - w.clientWidth) / 2
+    w.scrollTop = (w.scrollHeight - w.clientHeight) / 2
+  }))
+})
+// 图片原始尺寸。所有显示尺寸都由它算出，不再用一堆互相打架的 max-* CSS。
+const natural = ref({ w: 0, h: 0 })
+const { width: viewportWidth, height: viewportHeight } = useWindowSize()
+// 竖图按宽度铺开，避免按高度贴合把图片压得比正文里还小。
+const isPortrait = computed(() => {
+  const { w, h } = natural.value
+  return w > 0 && h / w > 1.25
+})
+// 灯箱里的实际显示尺寸：适应时等比缩小，但竖图只受宽度约束；点击后显示原图尺寸。
+const displaySize = computed(() => {
+  const { w, h } = natural.value
+  if (!w || !h) return {}
+  // Tailwind preflight 的 img { max-width:100% } 会把图片挤回滚动容器的宽度，
+  // 放大后横向被压扁。所有尺寸已经按视口算好，两种状态都显式解除上限。
+  if (zoomed.value) return { width: `${w}px`, height: `${h}px`, maxWidth: 'none', maxHeight: 'none' }
+  const maxW = Math.max(280, viewportWidth.value * 0.92)
+  const maxH = Math.max(280, viewportHeight.value * 0.88)
+  const scale = isPortrait.value
+    ? Math.min(maxW / w, 1)
+    : Math.min(maxW / w, maxH / h, 1)
+  return {
+    width: `${Math.round(w * scale)}px`,
+    height: `${Math.round(h * scale)}px`,
+    maxWidth: 'none',
+    maxHeight: 'none',
+  }
+})
 // 关闭按钮叉的色调：亮图用深色叉，暗图用白色叉（按图片平均亮度取色）
 const closeTone = ref('light')
 // 打开灯箱时缩略图的矩形，FLIP 动画用
@@ -106,71 +146,79 @@ const openLightbox = (event) => {
     ? event.currentTarget.getBoundingClientRect()
     : null
   zoomed.value = false
+  natural.value = { w: 0, h: 0 }
+  closeTone.value = 'light'
   isExpanded.value = true
   isLocked.value = true
 }
 
 const closeLightbox = () => {
   if (!isExpanded.value) return
+  // 收尾（解锁滚动、重置缩放）交给离场动画，避免动画中途页面跳动。
   isExpanded.value = false
-  zoomed.value = false
-  isLocked.value = false
 }
 
 // 兼容 ESC 等不带事件来源的关闭路径
 const toggleExpand = closeLightbox
 
-// FLIP 进场：从缩略图矩形过渡到灯箱矩形（弹性缓动）
+// FLIP 只动图片，不动玻璃面板：给带 backdrop-filter 的元素加 transform
+// 会重建合成层，SVG 折射采样中断，动画里玻璃会突然变平。
 const onLightboxEnter = async (el, done) => {
-  const glass = el.querySelector('.lightbox-glass')
   const fade = el.animate(
     [{ opacity: 0 }, { opacity: 1 }],
-    { duration: 260, easing: 'ease-out' },
+    { duration: 240, easing: 'ease-out' },
   )
-  if (glass && originRect) {
-    const to = glass.getBoundingClientRect()
-    const dx = (originRect.left + originRect.width / 2) - (to.left + to.width / 2)
-    const dy = (originRect.top + originRect.height / 2) - (to.top + to.height / 2)
-    const sx = originRect.width / to.width
-    const sy = originRect.height / to.height
-    glass.style.transformOrigin = 'center center'
-    const flip = glass.animate(
-      [
-        { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, opacity: 0.35 },
-        { transform: 'translate(0, 0) scale(1, 1)', opacity: 1 },
-      ],
-      { duration: 500, easing: 'cubic-bezier(0.22, 1.36, 0.36, 1)' },
-    )
-    await flip.finished.catch(() => {})
+  const img = el.querySelector('.lightbox-img')
+  if (img && originRect) {
+    const to = img.getBoundingClientRect()
+    if (to.width > 1 && to.height > 1) {
+      const dx = (originRect.left + originRect.width / 2) - (to.left + to.width / 2)
+      const dy = (originRect.top + originRect.height / 2) - (to.top + to.height / 2)
+      const sx = originRect.width / to.width
+      const sy = originRect.height / to.height
+      const flip = img.animate(
+        [
+          { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, opacity: 0.4 },
+          { transform: 'translate(0, 0) scale(1, 1)', opacity: 1 },
+        ],
+        { duration: 460, easing: 'cubic-bezier(0.22, 1.12, 0.36, 1)', fill: 'both' },
+      )
+      await flip.finished.catch(() => {})
+      flip.cancel()
+    }
   }
   await fade.finished.catch(() => {})
   done()
 }
 
-// FLIP 离场：非线性缓动回到缩略图原来的位置
+// FLIP 离场：非线性缓动回到缩略图原来的位置；动画结束前不解锁滚动、不重置缩放，
+// 否则页面会在动画中途跳动、图片尺寸也会提前改变。
 const onLightboxLeave = async (el, done) => {
-  const glass = el.querySelector('.lightbox-glass')
-  if (glass && originRect) {
-    const from = glass.getBoundingClientRect()
-    const dx = (originRect.left + originRect.width / 2) - (from.left + from.width / 2)
-    const dy = (originRect.top + originRect.height / 2) - (from.top + from.height / 2)
-    const sx = originRect.width / from.width
-    const sy = originRect.height / from.height
-    const flip = glass.animate(
-      [
-        { transform: 'translate(0, 0) scale(1, 1)', opacity: 1 },
-        { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, opacity: 0.35 },
-      ],
-      { duration: 420, easing: 'cubic-bezier(0.45, 0.05, 0.55, 0.95)' },
-    )
-    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 380, easing: 'ease-in' })
-    await flip.finished.catch(() => {})
-  } else {
-    await el.animate(
-      [{ opacity: 1 }, { opacity: 0 }],
-      { duration: 300, easing: 'ease-in' },
-    ).finished.catch(() => {})
+  const fade = el.animate(
+    [{ opacity: 1 }, { opacity: 0 }],
+    { duration: 340, easing: 'ease-in', fill: 'both' },
+  )
+  const img = el.querySelector('.lightbox-img')
+  if (img && originRect) {
+    const from = img.getBoundingClientRect()
+    if (from.width > 1 && from.height > 1) {
+      const dx = (originRect.left + originRect.width / 2) - (from.left + from.width / 2)
+      const dy = (originRect.top + originRect.height / 2) - (from.top + from.height / 2)
+      const sx = originRect.width / from.width
+      const sy = originRect.height / from.height
+      const flip = img.animate(
+        [
+          { transform: 'translate(0, 0) scale(1, 1)', opacity: 1 },
+          { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, opacity: 0.4 },
+        ],
+        { duration: 420, easing: 'cubic-bezier(0.45, 0.05, 0.55, 0.95)', fill: 'both' },
+      )
+      await flip.finished.catch(() => {})
+    }
   }
+  await fade.finished.catch(() => {})
+  zoomed.value = false
+  isLocked.value = false
   done()
 }
 
@@ -180,7 +228,7 @@ const onLightboxImgLoad = (event) => {
   try {
     const img = event.target
     if (!img.naturalWidth) return
-    isPortrait.value = img.naturalHeight / img.naturalWidth > 1.25
+    natural.value = { w: img.naturalWidth, h: img.naturalHeight }
     const w = 32
     const h = Math.max(1, Math.round(32 * img.naturalHeight / img.naturalWidth))
     const canvas = document.createElement('canvas')
@@ -400,7 +448,7 @@ const resolvedSrc = computed(() => {
 .lightbox-glass {
   width: fit-content;
   max-width: 100%;
-  max-height: 94vh;
+  max-height: 88vh;
   border-radius: var(--radius-xl);
   overflow: hidden;
   background: linear-gradient(145deg, rgba(255, 255, 255, 0.32), rgba(235, 222, 250, 0.12));
@@ -424,58 +472,34 @@ const resolvedSrc = computed(() => {
   padding: clamp(0.5rem, 1.4vw, 1.25rem);
   display: flex;
   flex-direction: column;
-  align-items: center;
+  /* 不用 align-items:center：超宽图片在居中 flex 容器里会左右同时溢出，
+     左侧内容滚不到，看起来像被裁扁。margin:auto 在小图时居中、超宽时退化为 0。 */
+  align-items: flex-start;
   position: relative;
-  /* 跟着图片收缩，玻璃不会比图片宽出一圈空白 */
+  /* 具体尺寸由 JS 按原图比例算出，这里只负责溢出时滚动（竖图、放大后看原图） */
   width: fit-content;
-  max-width: 100%;
-  max-height: 94vh;
-  overflow: hidden;
-}
-
-/* 点击放大：解除"适应屏幕"的限制，面板定宽定高，内部滚动看原图尺寸 */
-.lightbox-content-wrapper.is-zoomed {
-  width: min(92vw, 1280px);
+  max-width: 94vw;
+  max-height: 88vh;
   overflow: auto;
   overscroll-behavior: contain;
 }
 
 .lightbox-img {
   display: block;
-  /* 以视口为上限等比缩放，图片原始尺寸小于上限时保持原尺寸。
-     竖版图片主要受 max-height 限制，玻璃面板跟着高度走。 */
-  max-width: min(92vw, 1280px);
-  max-height: 92vh;
+  /* 宽高由 :style="displaySize" 给出，不再叠 max-* 规则互相打架。
+     flex-shrink 必须为 0，否则放大到原图尺寸时会被面板宽度挤回去。
+     margin:auto 让小图在 flex-start 容器里仍然水平居中。 */
+  flex: 0 0 auto;
+  margin-inline: auto;
   width: auto;
   height: auto;
-  object-fit: contain;
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
   cursor: zoom-in;
 }
 
 .lightbox-img.is-zoomed {
-  max-width: none;
-  max-height: none;
   cursor: zoom-out;
-}
-
-/* 竖版图片：按高度贴合会让一张 3:4 的图只剩三百多像素宽，比正文里还小。
-   改成按宽度铺开、面板内部纵向滚动，观感是"放大看到了更多细节"。 */
-.lightbox-content-wrapper.is-portrait {
-  max-height: 92vh;
-  overflow-y: auto;
-  overflow-x: hidden;
-}
-
-.lightbox-img.is-portrait {
-  max-height: none;
-  width: min(92vw, 640px);
-}
-
-/* 竖图再点一次放大时回到原始尺寸 */
-.lightbox-img.is-portrait.is-zoomed {
-  width: auto;
 }
 
 /* 标题在灯箱矩形外面 */
@@ -568,15 +592,22 @@ const resolvedSrc = computed(() => {
    不要 will-change / drop-shadow —— hover 换背景时它们会重建合成层，
    让旋转动画被瞬间打断（上一版"旋转很快跳回"就是这两个属性引起的）。
 
-   动效改为"打开时转进来一次"：之前挂在 :hover 上，鼠标在按钮边缘抖动
-   会让 90deg 反复正向/反向切换，看起来就是被迅速打断。 */
+   入场动画用 backwards 而不是 both：both 的 forwards 会把终态
+   rotate(0) scale(1) 永久钉在 transform 上，优先级高于普通声明，
+   导致 :hover 的旋转完全不生效（"旋转没了"的根因）。 */
 .lightbox-close-icon {
   display: flex;
   align-items: center;
   justify-content: center;
   /* 叉相对按钮加大：44px 按钮配 28px 叉 */
   font-size: 1.75rem;
-  animation: close-icon-in 0.55s cubic-bezier(0.34, 1.4, 0.64, 1) both;
+  animation: close-icon-in 0.55s cubic-bezier(0.34, 1.4, 0.64, 1) backwards;
+  transition: transform 0.45s cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+/* 恢复原有的 hover 旋转：只在图标层转，按钮本体不参与，折射不受影响。 */
+.lightbox-close:hover .lightbox-close-icon {
+  transform: rotate(90deg) scale(1.08);
 }
 
 @keyframes close-icon-in {

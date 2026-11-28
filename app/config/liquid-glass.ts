@@ -30,8 +30,11 @@ export const LIQUID_GLASS_PRESETS = {
   default: {},
 
   // 大卡片与文章卡片：沿用原版 90 px 厚度、29 px 倒角和 1.3 折射率。
-  // 只降低高光，不减少折射位移，因此正文和网格背景仍能通过边缘折射显示。
-  card: { blur: 1, thickness: 90, edgeWidth: 29, ior: 1.3, displacementScale: 1, specularOpacity: 0.36, specularSaturation: 6 },
+  // 原版峰值 74.65px 远超卡片 28px 边带，采样冲出边界被钳制，上沿再叠高光
+  // 就被洗平（只有下沿可见压缩带）。SVG 通道以 128 为中性，满偏 = scale/2，
+  // 所以峰值上限取 1.3×edgeWidth ≈ 37.7px → 实际最大位移 ≈ 18.9px，
+  // 刚好落在 28px 边带以内：压缩带清晰可见且不越界。曲线形状与公式不变。
+  card: { blur: 1, thickness: 90, edgeWidth: 29, ior: 1.3, displacementScale: 1, peakRatio: 1.3, specularOpacity: 0.36, specularSaturation: 6 },
 
   // 大面板：与文章卡片相近，略弱高光以适合信息密度较高的内容区。
   panel: { blur: 1, thickness: 90, edgeWidth: 29, ior: 1.3, displacementScale: 1, specularOpacity: 0.3, specularSaturation: 6 },
