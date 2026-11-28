@@ -380,11 +380,18 @@ html.dark .ambient-orb, [data-theme='dark'] .ambient-orb {
   font-size: 1.1rem;
 }
 
+/* 桌面端不渲染。之前没有这条基础规则：1280 宽时 .mobile-nav 会作为普通 block
+   出现在页面最底部，而且 LiquidGlass 会先按 1280x82 烘一遍滤镜，等切到窄屏
+   再按 200x240 重烘一次 —— 既多一段无用渲染，也让"桌面模拟手机"这一幕
+   显得折射失灵。 */
+.mobile-nav {
+  display: none;
+}
+
 @media (max-width: 768px) {
   .header {
     height: 64px;
   }
-
   .header-container {
     padding-inline: 1rem;
   }

@@ -1,10 +1,8 @@
 ---
 tags:
   - 互联网技术
-lastModified: "2026-02-23T17:11:24.565Z"
+lastModified: "2026-11-28T14:53:55.390Z"
 ---
-
-# CloudFlare Workers 被墙解决方案
 
 由于近期zf的GFW力度加大，workers的域名已经被污染了。只是利用workers.dev的域名大概率出现无法访问。这里讲解一下在域名workers路由反代访问workers.dev的方法  
 1. 首先cloudflare要有运行良好的域名  

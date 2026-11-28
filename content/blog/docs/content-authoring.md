@@ -2,10 +2,8 @@
 title: 内容写作
 description: 在 Violet Flux 里写文章：路径规则、frontmatter、代码块、图片与链接
 tags: [文档, 写作]
-lastModified: "2026-11-21T17:36:06.477Z"
+lastModified: "2026-11-28T14:53:55.318Z"
 ---
-
-# 内容写作
 
 ## 文章放哪里
 

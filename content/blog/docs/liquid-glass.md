@@ -2,10 +2,8 @@
 title: 液态玻璃 Liquid Glass
 description: Violet Flux 液态玻璃的实现原理、组件用法、集中式预设、浏览器差异与排查清单
 tags: [文档, 视觉效果]
-lastModified: "2026-11-21T18:11:26.074Z"
+lastModified: "2026-11-28T14:53:55.335Z"
 ---
-
-# 液态玻璃 Liquid Glass
 
 液态玻璃是一种 Apple 风格的界面材质：元素背后的内容被真实地**折射、位移并带上边缘高光**，而不是简单糊一层毛玻璃。Violet Flux 的实现分三层，日常使用只接触前两层：
 

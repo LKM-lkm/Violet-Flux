@@ -2,16 +2,14 @@
 tags:
   - 软件
   - 音乐
-lastModified: "2026-07-25T17:15:21.439Z"
+lastModified: "2026-11-28T14:53:55.487Z"
 ---
 
-# Sibelius2026下载运行教程
-
-# 下载官方安装包
+## 下载官方安装包
 1. [Sibelius中文网站下载安装助手](https://sibelius.mairuan.com/xiazai.html))
 2. [Sibelius Ultimate网站直接下载](https://www.sibeliusultimate.com/?page_id=18890))
 
-# 运行（充值试用）
+## 运行（充值试用）
 Sibelius下载后默认开始30天试用，如果没有激活，那么会有试用到期的风险。因此，在完成Sibelius的下载后，我们需要通过技术手段延长试用期。索性，Sibelius的试用期计时是通过本地文件记录的。
 
 ## 如何操作
@@ -34,7 +32,7 @@ REG ADD HKCU\Software\Avid\Sibelius\SibeliusTierSelection /v TrialDialogSavedCho
 - 为你的批处理文件（.bat文件）创建快捷方式，并将快捷方式复制到这个文件夹中。
 这样，每次Windows启动时，系统就会自动运行这个批处理文件。
 
-# 相关字体下载
+## 相关字体下载
 1. <a href="/files/Arno_Pro.7z" download="Arno_Pro.7z">Arno Pro</a>
 2. [Century OSMT Pro](https://likemsblog.netlify.app/files/Century_OSMT_Pro.zip)
 3. [CenturyNo1SB-Bold](https://likemsblog.netlify.app/files/CenturyNo1SB-Bold.zip)

@@ -15,7 +15,12 @@
         :title="copied ? '已复制' : '复制代码'"
         @click="copy"
       >
-        <Icon :name="copied ? 'lucide:check' : 'lucide:copy'" class="copy-icon" />
+        <!-- 两个图标叠在一个裁剪容器里，复制成功时勾从下方滚动浮现，
+             copy 图标向上滑出 —— 不再是生硬的图标瞬间替换。 -->
+        <span class="copy-icon-stack" aria-hidden="true">
+          <Icon name="lucide:copy" class="copy-icon" />
+          <Icon name="lucide:check" class="copy-icon copy-icon-check" />
+        </span>
         <span class="copy-text">{{ copied ? 'Copied' : 'Copy' }}</span>
       </button>
     </div>
@@ -294,8 +299,37 @@ onBeforeUnmount(() => {
   outline-offset: 2px;
 }
 
+/* 图标滚动切换：两个图标叠放，勾从下方滑入、copy 从上方滑出 */
+.copy-icon-stack {
+  position: relative;
+  display: inline-block;
+  width: 0.85rem;
+  height: 0.85rem;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
 .copy-icon {
+  position: absolute;
+  top: 0;
+  left: 0;
   font-size: 0.85rem;
+  transition: transform 0.35s var(--ease-out), opacity 0.35s var(--ease-out);
+}
+
+.copy-icon-check {
+  transform: translateY(130%);
+  opacity: 0;
+}
+
+.copy-btn.is-copied .copy-icon:not(.copy-icon-check) {
+  transform: translateY(-130%);
+  opacity: 0;
+}
+
+.copy-btn.is-copied .copy-icon-check {
+  transform: translateY(0);
+  opacity: 1;
 }
 
 /* === 代码区 === */
@@ -341,6 +375,8 @@ onBeforeUnmount(() => {
   line-height: 1.75;
   tab-size: 2;
   color: var(--code-text);
+  /* text 类纯文本块不加粗：部分环境里回退字体会给出伪粗的字形，显式钉死 */
+  font-weight: 400;
   background: transparent;
   border: none;
   border-radius: 0;

@@ -15,31 +15,43 @@
       decoding="async"
       @load="imageError = false"
       @error="imageError = true"
-      @click="toggleExpand"
+      @click="openLightbox"
     />
     <!-- 只在 alt 不是文件名时显示说明 -->
     <span v-if="alt && !isFileName(alt)" class="image-caption">{{ alt }}</span>
 
     <!-- 放大查看详情 -->
     <Teleport to="body">
-      <Transition name="lightbox-fade">
-        <div v-if="isExpanded" class="lightbox-overlay" @click="toggleExpand">
+      <!-- 开/关动画全部走 JS 钩子（FLIP：从缩略图矩形过渡到灯箱矩形，
+           关闭时非线性缓动回到原图位置），不再用 CSS zoom keyframes。 -->
+      <Transition name="lightbox-fade" @enter="onLightboxEnter" @leave="onLightboxLeave">
+        <div v-if="isExpanded" class="lightbox-overlay" @click="closeLightbox">
           <div class="lightbox-container" @click.stop>
             <LiquidGlass class="lightbox-glass" preset="lightbox">
-              <div class="lightbox-content-wrapper">
-                <img :src="resolvedSrc" :alt="alt" class="lightbox-img" />
-                <div v-if="alt && !isFileName(alt)" class="lightbox-caption">
-                  {{ alt }}
-                </div>
+              <div
+                class="lightbox-content-wrapper"
+                :class="{ 'is-zoomed': zoomed, 'is-portrait': isPortrait }"
+              >
+                <img
+                  :src="resolvedSrc"
+                  :alt="alt"
+                  class="lightbox-img"
+                  :class="{ 'is-zoomed': zoomed, 'is-portrait': isPortrait }"
+                  @load="onLightboxImgLoad"
+                  @click.stop="zoomed = !zoomed"
+                />
               </div>
             </LiquidGlass>
+            <!-- 标题在灯箱矩形外面，不挤占玻璃面板内部空间 -->
+            <div v-if="alt && !isFileName(alt)" class="lightbox-caption">{{ alt }}</div>
             <LiquidGlass
               as="button"
               type="button"
               class="lightbox-close"
+              :class="{ 'is-dark-tone': closeTone === 'dark' }"
               aria-label="关闭"
               preset="iconButton"
-              @click="toggleExpand"
+              @click="closeLightbox"
             >
               <!-- 旋转放在这层 span 上：按钮本体不能 transform（会创建合成层
                    阻断玻璃采样），而 Icon 的 svg 有时在 shadow DOM 里选不中。 -->
@@ -75,14 +87,122 @@ const route = useRoute()
 const articleAssetDirectory = inject('articleAssetDirectory', null)
 const isExpanded = ref(false)
 const imageError = ref(false)
+// 灯箱点击放大（在"适应屏幕"和"原始尺寸"之间切换）
+const zoomed = ref(false)
+// 竖图：按高度贴合屏幕会把图压得很窄（3000x1000 的图只剩 300px 宽），
+// 所以竖图改成"按宽度铺开 + 面板内纵向滚动"，保证比正文里更大而不是更小。
+const isPortrait = ref(false)
+// 关闭按钮叉的色调：亮图用深色叉，暗图用白色叉（按图片平均亮度取色）
+const closeTone = ref('light')
+// 打开灯箱时缩略图的矩形，FLIP 动画用
+let originRect = null
 
 // 响应式锁定滚动
 const isLocked = useScrollLock(import.meta.client ? document.body : null)
 
-const toggleExpand = () => {
+const openLightbox = (event) => {
   if (imageError.value) return
-  isExpanded.value = !isExpanded.value
-  isLocked.value = isExpanded.value
+  originRect = event?.currentTarget instanceof Element
+    ? event.currentTarget.getBoundingClientRect()
+    : null
+  zoomed.value = false
+  isExpanded.value = true
+  isLocked.value = true
+}
+
+const closeLightbox = () => {
+  if (!isExpanded.value) return
+  isExpanded.value = false
+  zoomed.value = false
+  isLocked.value = false
+}
+
+// 兼容 ESC 等不带事件来源的关闭路径
+const toggleExpand = closeLightbox
+
+// FLIP 进场：从缩略图矩形过渡到灯箱矩形（弹性缓动）
+const onLightboxEnter = async (el, done) => {
+  const glass = el.querySelector('.lightbox-glass')
+  const fade = el.animate(
+    [{ opacity: 0 }, { opacity: 1 }],
+    { duration: 260, easing: 'ease-out' },
+  )
+  if (glass && originRect) {
+    const to = glass.getBoundingClientRect()
+    const dx = (originRect.left + originRect.width / 2) - (to.left + to.width / 2)
+    const dy = (originRect.top + originRect.height / 2) - (to.top + to.height / 2)
+    const sx = originRect.width / to.width
+    const sy = originRect.height / to.height
+    glass.style.transformOrigin = 'center center'
+    const flip = glass.animate(
+      [
+        { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, opacity: 0.35 },
+        { transform: 'translate(0, 0) scale(1, 1)', opacity: 1 },
+      ],
+      { duration: 500, easing: 'cubic-bezier(0.22, 1.36, 0.36, 1)' },
+    )
+    await flip.finished.catch(() => {})
+  }
+  await fade.finished.catch(() => {})
+  done()
+}
+
+// FLIP 离场：非线性缓动回到缩略图原来的位置
+const onLightboxLeave = async (el, done) => {
+  const glass = el.querySelector('.lightbox-glass')
+  if (glass && originRect) {
+    const from = glass.getBoundingClientRect()
+    const dx = (originRect.left + originRect.width / 2) - (from.left + from.width / 2)
+    const dy = (originRect.top + originRect.height / 2) - (from.top + from.height / 2)
+    const sx = originRect.width / from.width
+    const sy = originRect.height / from.height
+    const flip = glass.animate(
+      [
+        { transform: 'translate(0, 0) scale(1, 1)', opacity: 1 },
+        { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, opacity: 0.35 },
+      ],
+      { duration: 420, easing: 'cubic-bezier(0.45, 0.05, 0.55, 0.95)' },
+    )
+    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 380, easing: 'ease-in' })
+    await flip.finished.catch(() => {})
+  } else {
+    await el.animate(
+      [{ opacity: 1 }, { opacity: 0 }],
+      { duration: 300, easing: 'ease-in' },
+    ).finished.catch(() => {})
+  }
+  done()
+}
+
+/* 按图片亮度给叉号选色：只看按钮实际压住的那块区域（右上角），
+   整图平均亮度对"上暗下亮"的照片会给出错误结论。 */
+const onLightboxImgLoad = (event) => {
+  try {
+    const img = event.target
+    if (!img.naturalWidth) return
+    isPortrait.value = img.naturalHeight / img.naturalWidth > 1.25
+    const w = 32
+    const h = Math.max(1, Math.round(32 * img.naturalHeight / img.naturalWidth))
+    const canvas = document.createElement('canvas')
+    canvas.width = w
+    canvas.height = h
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    ctx.drawImage(img, 0, 0, w, h)
+    // 取右上角 1/3 × 1/3 区域（关闭按钮就在那里）
+    const rw = Math.max(1, Math.round(w / 3))
+    const rh = Math.max(1, Math.round(h / 3))
+    const data = ctx.getImageData(w - rw, 0, rw, rh).data
+    let r = 0, g = 0, b = 0
+    const px = data.length / 4
+    for (let i = 0; i < data.length; i += 4) {
+      r += data[i]; g += data[i + 1]; b += data[i + 2]
+    }
+    const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / px
+    closeTone.value = luminance > 150 ? 'dark' : 'light'
+  } catch {
+    closeTone.value = 'light'
+  }
 }
 
 const retryImage = () => {
@@ -270,18 +390,17 @@ const resolvedSrc = computed(() => {
      小图就是小面板，大图才长到上限，玻璃紧贴图片四周。 */
   width: fit-content;
   max-width: min(94vw, 1280px);
-  max-height: 92vh;
+  max-height: 94vh;
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
 }
 
 .lightbox-glass {
   width: fit-content;
   max-width: 100%;
-  max-height: 92vh;
+  max-height: 94vh;
   border-radius: var(--radius-xl);
   overflow: hidden;
   background: linear-gradient(145deg, rgba(255, 255, 255, 0.32), rgba(235, 222, 250, 0.12));
@@ -310,32 +429,65 @@ const resolvedSrc = computed(() => {
   /* 跟着图片收缩，玻璃不会比图片宽出一圈空白 */
   width: fit-content;
   max-width: 100%;
-  max-height: 92vh;
+  max-height: 94vh;
+  overflow: hidden;
+}
+
+/* 点击放大：解除"适应屏幕"的限制，面板定宽定高，内部滚动看原图尺寸 */
+.lightbox-content-wrapper.is-zoomed {
+  width: min(92vw, 1280px);
   overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .lightbox-img {
   display: block;
-  /* 以视口为上限等比缩放，图片原始尺寸小于上限时保持原尺寸 */
-  max-width: min(90vw, 1280px);
-  max-height: calc(92vh - 4rem);
+  /* 以视口为上限等比缩放，图片原始尺寸小于上限时保持原尺寸。
+     竖版图片主要受 max-height 限制，玻璃面板跟着高度走。 */
+  max-width: min(92vw, 1280px);
+  max-height: 92vh;
   width: auto;
   height: auto;
   object-fit: contain;
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
+  cursor: zoom-in;
 }
 
+.lightbox-img.is-zoomed {
+  max-width: none;
+  max-height: none;
+  cursor: zoom-out;
+}
+
+/* 竖版图片：按高度贴合会让一张 3:4 的图只剩三百多像素宽，比正文里还小。
+   改成按宽度铺开、面板内部纵向滚动，观感是"放大看到了更多细节"。 */
+.lightbox-content-wrapper.is-portrait {
+  max-height: 92vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.lightbox-img.is-portrait {
+  max-height: none;
+  width: min(92vw, 640px);
+}
+
+/* 竖图再点一次放大时回到原始尺寸 */
+.lightbox-img.is-portrait.is-zoomed {
+  width: auto;
+}
+
+/* 标题在灯箱矩形外面 */
 .lightbox-caption {
-  margin-top: 1.25rem;
-  /* 和关闭按钮同理：灯箱永远在深色遮罩上，标题不能用主题文字色，
-     否则浅色主题下是深字压深底，几乎读不出来。 */
+  margin-top: 1rem;
+  /* 灯箱永远浮在深色遮罩上，标题不能用主题文字色——浅色主题下是深字压深底。 */
   color: rgba(255, 255, 255, 0.92);
   font-size: 0.9375rem;
   font-weight: 500;
   line-height: 1.5;
   text-align: center;
-  padding: 0 1rem;
+  padding: 0 1.5rem;
   letter-spacing: 0.01em;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
 }
@@ -358,8 +510,8 @@ const resolvedSrc = computed(() => {
     rgba(180, 151, 215, 0.10) 0%,
     rgba(160, 130, 200, 0.18) 100%);
   border: 1px solid rgba(255, 255, 255, 0.28);
-  /* 按钮永远浮在深色遮罩上，不能跟随主题色——浅色主题的 --text-primary
-     是近黑色，压在深色遮罩上等于看不见。 */
+  /* 默认白色叉（暗色图片用）；亮色图片由 .is-dark-tone 换成深色叉。
+     不能跟随主题色——浅色主题的 --text-primary 是近黑色。 */
   color: rgba(255, 255, 255, 0.92);
   display: flex;
   align-items: center;
@@ -372,6 +524,18 @@ const resolvedSrc = computed(() => {
   box-shadow: var(--shadow-lg),
     inset 0 1px 0 rgba(255, 255, 255, 0.28),
     inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+/* 亮色图片：换浅底深叉，保证叉在亮背景上可见 */
+.lightbox-close.is-dark-tone {
+  color: rgba(38, 26, 52, 0.88);
+  background: linear-gradient(180deg,
+    rgba(255, 255, 255, 0.42) 0%,
+    rgba(244, 238, 252, 0.28) 100%);
+  border-color: rgba(45, 27, 61, 0.22);
+  box-shadow: var(--shadow-lg),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.25);
 }
 
 :root.dark .lightbox-close {
@@ -393,49 +557,41 @@ const resolvedSrc = computed(() => {
     inset 0 0 0 1px rgba(255, 255, 255, 0.2);
 }
 
+.lightbox-close.is-dark-tone:hover {
+  background: linear-gradient(180deg,
+    rgba(255, 255, 255, 0.55) 0%,
+    rgba(244, 238, 252, 0.4) 100%);
+}
+
 /* 旋转放到图标包装层上，按钮本体不 transform，避免合成层阻断折射采样。
-   这是插槽内容，带父作用域标记，不需要 :deep。 */
+   这是插槽内容，带父作用域标记，不需要 :deep。
+   不要 will-change / drop-shadow —— hover 换背景时它们会重建合成层，
+   让旋转动画被瞬间打断（上一版"旋转很快跳回"就是这两个属性引起的）。
+
+   动效改为"打开时转进来一次"：之前挂在 :hover 上，鼠标在按钮边缘抖动
+   会让 90deg 反复正向/反向切换，看起来就是被迅速打断。 */
 .lightbox-close-icon {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: transform 0.35s cubic-bezier(0.34, 1.4, 0.64, 1);
-  will-change: transform;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55));
+  /* 叉相对按钮加大：44px 按钮配 28px 叉 */
+  font-size: 1.75rem;
+  animation: close-icon-in 0.55s cubic-bezier(0.34, 1.4, 0.64, 1) both;
 }
 
-.lightbox-close:hover .lightbox-close-icon {
-  transform: rotate(90deg) scale(1.08);
+@keyframes close-icon-in {
+  from {
+    transform: rotate(-135deg) scale(0.6);
+    opacity: 0;
+  }
+  to {
+    transform: rotate(0deg) scale(1);
+    opacity: 1;
+  }
 }
 
-/* Animations */
-.lightbox-fade-enter-active,
-.lightbox-fade-leave-active {
-  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.lightbox-fade-enter-from,
-.lightbox-fade-leave-to {
-  opacity: 0;
-}
-
-.lightbox-fade-enter-active .lightbox-glass {
-  animation: zoom-in 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.lightbox-fade-leave-active .lightbox-glass {
-  animation: zoom-out 0.3s cubic-bezier(0.4, 0, 1, 1);
-}
-
-@keyframes zoom-in {
-  from { transform: scale(0.9) translateY(20px); opacity: 0; }
-  to { transform: scale(1) translateY(0); opacity: 1; }
-}
-
-@keyframes zoom-out {
-  from { transform: scale(1); opacity: 1; }
-  to { transform: scale(0.95); opacity: 0; }
-}
+/* 开/关动画由 JS 钩子（Web Animations API）驱动：FLIP 从缩略图矩形
+   过渡到灯箱矩形，关闭时非线性缓动回原位。这里只保留结构占位。 */
 
 @media (max-width: 640px) {
   .lightbox-overlay {

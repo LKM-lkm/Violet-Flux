@@ -5,9 +5,8 @@ tags:
   - Nuxt
 description: 通过 Cloudflare Worker + Workers AI 为 Violet Flux 博客部署 AI 摘要系统，使用 Qwen3 模型生成中文博文摘要。
 date: 2026-10-10
-lastModified: "2026-10-10T16:00:17.110Z"
+lastModified: "2026-11-28T14:53:55.384Z"
 ---
-# Cloudflare Worker AI 摘要设置指南
 
 本文介绍如何通过 Cloudflare Worker 部署 Violet Flux 博客的 AI 摘要系统。系统使用 Workers AI 的 `@cf/qwen/qwen3-30b-a3b-fp8` 模型，在 Cloudflare 边缘节点生成博文摘要。前端通过 Nuxt 服务端代理转发请求，并在代理不可用时回退到 Worker 直连。
 

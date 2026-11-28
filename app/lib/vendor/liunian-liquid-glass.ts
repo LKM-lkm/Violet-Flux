@@ -161,13 +161,19 @@ function ensureDefs(): SVGDefsElement {
 
 // ─── Utilities ──────────────────────────────────────────────────────────────
 
+// 每次 toDataURL 都要新建 canvas + 重新分配位图；同尺寸时复用同一块即可。
+// 只是缓存画布对象，编码出的 PNG 字节完全一致。
+let sharedCanvas: HTMLCanvasElement | null = null;
+
 function imageDataToDataURL(imageData: ImageData): string {
-  const canvas = document.createElement('canvas');
-  canvas.width = imageData.width;
-  canvas.height = imageData.height;
-  const ctx = canvas.getContext('2d')!;
+  if (!sharedCanvas) sharedCanvas = document.createElement('canvas');
+  if (sharedCanvas.width !== imageData.width || sharedCanvas.height !== imageData.height) {
+    sharedCanvas.width = imageData.width;
+    sharedCanvas.height = imageData.height;
+  }
+  const ctx = sharedCanvas.getContext('2d')!;
   ctx.putImageData(imageData, 0, 0);
-  return canvas.toDataURL('image/png');
+  return sharedCanvas.toDataURL('image/png');
 }
 
 function squircleProfile(t: number): number {
@@ -262,10 +268,16 @@ export function bakeDisplacementMap(
   const cw = pw - r * 2;
   const ch = ph - r * 2;
 
-  for (let row = 0; row < ph; row++) {
-    for (let col = 0; col < pw; col++) {
+  // 纯循环裁剪：只跳过"必然落在内/外半径之外"的行和列，保留原样的逐像素
+  // 判定与公式（包括 edge 衰减），因此输出的 ImageData 与优化前逐字节一致。
+  const outer = Math.sqrt(outerR2);
+  const inner = Math.sqrt(innerR2);
+  const curveLen = refractionCurve.length;
+
+  const write = (row: number, dy: number, from: number, to: number) => {
+    const rowBase = row * pw;
+    for (let col = from; col < to; col++) {
       const dx = col < r ? col - r : col >= pw - r ? col - r - cw : 0;
-      const dy = row < r ? row - r : row >= ph - r ? row - r - ch : 0;
       const dist2 = dx * dx + dy * dy;
 
       if (dist2 <= outerR2 && dist2 >= innerR2) {
@@ -276,17 +288,34 @@ export function bakeDisplacementMap(
         const depth = r - dist;
         const edge = dist2 < r2
           ? 1
-          : 1 - (dist - Math.sqrt(r2)) / (Math.sqrt(outerR2) - Math.sqrt(r2));
-        const ci = ((depth / ew) * refractionCurve.length) | 0;
+          : 1 - (dist - r) / (outer - r);
+        const ci = ((depth / ew) * curveLen) | 0;
         const off = refractionCurve[ci] ?? 0;
         const nx = dx / dist;
         const ny = dy / dist;
-        const idx = (row * pw + col) * 4;
+        const idx = (rowBase + col) * 4;
         imageData.data[idx]     = 128 + (-nx * off / maxOffset) * 127 * edge;
         imageData.data[idx + 1] = 128 + (-ny * off / maxOffset) * 127 * edge;
         imageData.data[idx + 2] = 0;
         imageData.data[idx + 3] = 255;
       }
+    }
+  };
+
+  for (let row = 0; row < ph; row++) {
+    const dy = row < r ? row - r : row >= ph - r ? row - r - ch : 0;
+    const ady = Math.abs(dy);
+    if (ady > outer) continue;
+    // 中间直行区域 dx=0，只有 |dy| 已进入环带时才需要整行扫描；
+    // 否则只有左右两个圆角块的 dx 能把距离拉回环带内。
+    // dy=0 的中线行里，中间所有列 dx=0 会被 dist===0 跳过，只有圆角列有意义。
+    if (ady > 0 && ady >= inner) {
+      write(row, dy, 0, pw);
+    } else {
+      const leftEnd = Math.min(pw, Math.ceil(r));
+      write(row, dy, 0, leftEnd);
+      const rightStart = Math.max(leftEnd, Math.ceil(pw - r));
+      if (rightStart < pw) write(row, dy, rightStart, pw);
     }
   }
   return imageData;
@@ -348,10 +377,14 @@ export function bakeSpecularLayer(
   const cw = pw - r * 2;
   const ch = ph - r * 2;
 
-  for (let row = 0; row < ph; row++) {
-    for (let col = 0; col < pw; col++) {
+  // 与位移图同样的纯循环裁剪，公式与通道值保持原样。
+  const outer = Math.sqrt(outerR2);
+  const inner = Math.sqrt(innerR2);
+
+  const write = (row: number, dy: number, from: number, to: number) => {
+    const rowBase = row * pw;
+    for (let col = from; col < to; col++) {
       const dx = col < r ? col - r : col >= pw - r ? col - r - cw : 0;
-      const dy = row < r ? row - r : row >= ph - r ? row - r - ch : 0;
       const dist2 = dx * dx + dy * dy;
 
       if (dist2 <= outerR2 && dist2 >= innerR2) {
@@ -360,19 +393,34 @@ export function bakeSpecularLayer(
         const depth = r - dist;
         const edge = dist2 < r2
           ? 1
-          : 1 - (dist - Math.sqrt(r2)) / (Math.sqrt(outerR2) - Math.sqrt(innerR2));
+          : 1 - (dist - r) / (outer - inner);
         const nx = dx / dist;
         const ny = -dy / dist;
         const lambert = Math.abs(nx * lx + ny * ly);
         const edgeGlow = Math.sqrt(Math.max(0, 1 - (1 - depth / Math.max(pixelRatio, 0.01)) ** 2));
         const intensity = lambert * Math.pow(edgeGlow, hardness);
         const brightness = 255 * intensity;
-        const idx = (row * pw + col) * 4;
+        const idx = (rowBase + col) * 4;
         imageData.data[idx]     = brightness;
         imageData.data[idx + 1] = brightness;
         imageData.data[idx + 2] = brightness;
         imageData.data[idx + 3] = brightness * intensity * edge;
       }
+    }
+  };
+
+  for (let row = 0; row < ph; row++) {
+    const dy = row < r ? row - r : row >= ph - r ? row - r - ch : 0;
+    const ady = Math.abs(dy);
+    if (ady > outer) continue;
+    // dy=0 的中线行里，中间所有列 dx=0 会被 dist===0 跳过，只有圆角列有意义。
+    if (ady > 0 && ady >= inner) {
+      write(row, dy, 0, pw);
+    } else {
+      const leftEnd = Math.min(pw, Math.ceil(r));
+      write(row, dy, 0, leftEnd);
+      const rightStart = Math.max(leftEnd, Math.ceil(pw - r));
+      if (rightStart < pw) write(row, dy, rightStart, pw);
     }
   }
   return imageData;
@@ -673,15 +721,24 @@ export function liquidGlass(el: HTMLElement, opts: LiquidGlassOptions = {}): Liq
   let currentW = el.offsetWidth;
   let currentH = el.offsetHeight;
 
-  if (currentW < 1 || currentH < 1) {
-    return { supported: true, refresh: () => {}, setSpecularAngle: () => {}, destroy: () => {} };
-  }
+  // 元素在挂载时可能还没有尺寸（display:none 的移动端菜单、未打开的灯箱）。
+  // 原实现在这里直接返回一个空壳实例，调用方拿到后就不再重试，于是这块玻璃
+  // 永远没有滤镜 —— 只在 CSS 上有高光和模糊，看起来"折射失效"。
+  // 这里改为延迟构建：等 ResizeObserver 报告出真实尺寸时再建，数学部分不变。
+  let built: ReturnType<typeof buildFilter> | null = null;
 
-  const built = buildFilter(id, currentW, currentH, o);
-  ensureDefs().appendChild(built.filter);
+  const build = (w: number, h: number) => {
+    if (built) {
+      built.refresh(w, h);
+      return;
+    }
+    built = buildFilter(id, w, h, o);
+    ensureDefs().appendChild(built.filter);
+    el.style.backdropFilter = `url(#${id})`;
+    (el.style as any).webkitBackdropFilter = `url(#${id})`;
+  };
 
-  el.style.backdropFilter = `url(#${id})`;
-  (el.style as any).webkitBackdropFilter = `url(#${id})`;
+  if (currentW >= 1 && currentH >= 1) build(currentW, currentH);
 
   // ResizeObserver with debounce
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -690,10 +747,10 @@ export function liquidGlass(el: HTMLElement, opts: LiquidGlassOptions = {}): Liq
     timer = setTimeout(() => {
       const w = el.offsetWidth;
       const h = el.offsetHeight;
-      if (w > 0 && h > 0 && (w !== currentW || h !== currentH)) {
+      if (w > 0 && h > 0 && (!built || w !== currentW || h !== currentH)) {
         currentW = w;
         currentH = h;
-        built.refresh(w, h);
+        build(w, h);
       }
     }, 120);
   });
@@ -707,16 +764,17 @@ export function liquidGlass(el: HTMLElement, opts: LiquidGlassOptions = {}): Liq
       if (w > 0 && h > 0) {
         currentW = w;
         currentH = h;
-        built.refresh(w, h);
+        build(w, h);
       }
     },
     setSpecularAngle: (angle: number) => {
-      built.updateSpecular(angle);
+      built?.updateSpecular(angle);
     },
     destroy: () => {
       ro.disconnect();
       if (timer) clearTimeout(timer);
-      built.destroy();
+      built?.destroy();
+      built = null;
       el.style.backdropFilter = '';
       (el.style as any).webkitBackdropFilter = '';
     },

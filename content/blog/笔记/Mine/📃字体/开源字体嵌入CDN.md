@@ -3,10 +3,8 @@ tags:
   - 字体
   - 信息技术
 comment: true
-lastModified: "2025-08-20T11:59:08.034Z"
+lastModified: "2026-11-28T14:53:55.418Z"
 ---
-
-# 开源字体嵌入CDN
 
 ## 1. Inter
 - 来源：[Download Inter — Inter](https://rsms.me/inter/download/)

@@ -1,10 +1,8 @@
 ---
 title: 'My First Blog Post'
 description: 'This is my first blog post'
-lastModified: "2026-02-11T05:42:58.605Z"
+lastModified: "2026-11-28T14:53:55.355Z"
 ---
-
-# My First Blog Post
 
 Welcome to my blog! This is an example post.
 

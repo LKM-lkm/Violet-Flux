@@ -4,9 +4,8 @@ tags:
   - 文字渲染
 comment: true
 description: 目前仅适用于nolebase-template，不适用于原版。
-lastModified: "2026-02-23T09:24:53.139Z"
+lastModified: "2026-11-28T14:53:55.377Z"
 ---
-# VitePress 优雅集成 MathJax v4：打造专业级数学公式显示
 
 VitePress 是一个强大而简洁的静态站点生成器，非常适合用于构建文档、博客和知识库。然而，对于科技、学术或教育领域的写作者来说，一个常见需求是展示优美的数学公式。虽然 VitePress 内置了对数学公式的支持（通过 KaTeX），但如果我们想要更强大的功能、更丰富的字体选择（比如经典的 Termes 字体）和印刷级的渲染质量，MathJax v4 无疑是最佳选择。
 

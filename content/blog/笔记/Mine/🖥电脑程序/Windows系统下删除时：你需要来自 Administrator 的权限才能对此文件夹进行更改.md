@@ -2,10 +2,8 @@
 tags:
   - 系统操作
 comment: true
-lastModified: "2026-11-13T16:09:05.762Z"
+lastModified: "2026-11-28T14:53:55.432Z"
 ---
-
-# Windows系统下删除时：你需要来自 Administrator 的权限才能对此文件夹进行更改
 
 本文转自CSDN，提供了一种解决Windows系统中因权限不足而无法删除文件或文件夹的方法。通过创建一个注册表脚本来获取管理员权限，进而成功删除顽固文件。
 

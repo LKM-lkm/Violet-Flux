@@ -657,10 +657,12 @@ onUnmounted(() => {
 
 .article-title {
   font-family: var(--font-display);
-  font-size: var(--text-5xl);
-  line-height: 1.1;
+  /* 大标题只写在文件名里、由页头渲染。3xl(1.875rem) + 700：比正文大一档，
+     靠字体和字重拉层级，而不是靠字号碾压正文。 */
+  font-size: var(--text-3xl);
+  line-height: 1.2;
   margin-bottom: var(--space-lg);
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.03em;
   color: var(--text-primary);
   position: relative;
@@ -738,47 +740,69 @@ onUnmounted(() => {
   color: var(--text-primary);
 }
 
+/* 各级标题：字号交给下面唯一的阶梯表，颜色统一 --text-primary。
+   不再叠 Nuxt UI prose 的 text-* 工具类 —— 之前两套字号来源打架，
+   就是"标题大小混乱"的根源。 */
 .article-body :deep(h1),
 .article-body :deep(h2),
 .article-body :deep(h3),
-.article-body :deep(h4) {
+.article-body :deep(h4),
+.article-body :deep(h5),
+.article-body :deep(h6) {
   font-family: var(--font-display);
   font-weight: 700;
   color: var(--text-primary);
-  margin-top: var(--space-3xl);
-  margin-bottom: var(--space-lg);
-  scroll-margin-top: 100px;
   letter-spacing: -0.02em;
-  line-height: 1.3;
+  line-height: 1.35;
+  scroll-margin-top: 100px;
 }
 
 /* 头部已经渲染了文章标题，正文里 md 自带的第一个 # 标题不要再显示一次。
    Nuxt Content 把正文包在 <div data-content-id> 里，所以 targeting 该容器的首个 h1。
-   （这条规则曾在 f04f35a 存在，后来丢失导致正文重复标题。） */
+   （正文大标题已从 md 里移除，这条只兜底历史内容。） */
 .article-body :deep([data-content-id] > h1:first-child) {
   display: none;
 }
 
+/* 清爽的标题阶梯（正文 1.125rem）：h2 1.5rem → h3 1.25rem → h4 1.125rem 加粗 */
 .article-body :deep(h1) {
-  font-size: var(--text-5xl);
-  margin-top: 0;
+  /* 兜底历史文章：正文里还留着 # 标题时，最多按 h2 显示，不能再抢页头 */
+  font-size: var(--text-2xl);
+  margin-top: var(--space-2xl);
+  margin-bottom: var(--space-md);
 }
 
 .article-body :deep(h2) {
-  font-size: var(--text-4xl);
+  font-size: var(--text-2xl);
+  margin-top: var(--space-2xl);
+  margin-bottom: var(--space-md);
 }
 
 .article-body :deep(h3) {
-  font-size: var(--text-3xl);
+  font-size: var(--text-xl);
+  margin-top: var(--space-xl);
+  margin-bottom: var(--space-sm);
 }
 
-.article-body :deep(h4) {
-  font-size: var(--text-2xl);
+.article-body :deep(h4),
+.article-body :deep(h5),
+.article-body :deep(h6) {
+  font-size: var(--text-lg);
+  margin-top: var(--space-lg);
+  margin-bottom: var(--space-sm);
 }
 
 .article-body :deep(p) {
   margin-bottom: var(--space-lg);
   color: var(--text-secondary);
+}
+
+/* 强调只加粗、不换色。Nuxt UI 的 prose 把 strong 涂成 --ui-primary（默认绿），
+   在紫色主题里非常突兀 —— 强调靠字重表达就够了。 */
+.article-body :deep(strong),
+.article-body :deep(b) {
+  color: var(--text-primary);
+  font-weight: 700;
 }
 
 .article-body :deep(a) {
@@ -1126,10 +1150,6 @@ onUnmounted(() => {
   .main-content {
     order: 1;
   }
-  
-  .article-title {
-    font-size: var(--text-4xl);
-  }
 }
 
 @media (max-width: 768px) {
@@ -1146,20 +1166,11 @@ onUnmounted(() => {
   }
   
   .article-title {
-    font-size: var(--text-3xl);
     overflow-wrap: anywhere;
   }
   
   .article-body {
     font-size: var(--text-base);
-  }
-  
-  .article-body :deep(h2) {
-    font-size: var(--text-3xl);
-  }
-  
-  .article-body :deep(h3) {
-    font-size: var(--text-2xl);
   }
   
   .sidebar {
@@ -1226,13 +1237,6 @@ onUnmounted(() => {
   }
 }
 
-:root.dark .article-body :deep(h1),
-:root.dark .article-body :deep(h2),
-:root.dark .article-body :deep(h3),
-:root.dark .article-body :deep(h4) {
-  color: var(--text-primary);
-}
-
 :root.dark .article-body :deep(p) {
   color: var(--text-secondary);
 }
@@ -1244,10 +1248,6 @@ onUnmounted(() => {
   
   .logo {
     font-size: var(--text-lg);
-  }
-  
-  .article-title {
-    font-size: var(--text-2xl);
   }
   
   .page-container {

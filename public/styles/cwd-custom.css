@@ -25,23 +25,46 @@
   --cwd-border: rgba(180, 151, 215, 0.2) !important;
   --cwd-border-light: rgba(180, 151, 215, 0.15) !important;
   --cwd-radius: 16px !important;
+  /* widget 内置主题是 GitHub 配色，这几个变量之前漏配，
+     亮色模式下头像占位/禁用态/错误态会露出 GitHub 灰蓝 */
+  --cwd-bg-avatar: rgba(180, 151, 215, 0.14) !important;
+  --cwd-bg-disabled: rgba(180, 151, 215, 0.08) !important;
+  --cwd-error: #c0392b !important;
+  --cwd-bg-error: rgba(192, 57, 43, 0.08) !important;
+  --cwd-border-error: rgba(192, 57, 43, 0.45) !important;
 
   font-family: 'Geist Sans', system-ui, sans-serif !important;
 }
 
-/* Dark Mode Overrides */
-.cwd-comments-container[data-theme="dark"] {
+/* Dark Mode Overrides
+   除了组件自己的 data-theme="dark"，也兼容站点是暗色但组件没同步的情况
+   （:root.dark / [data-theme=dark]），否则会露出 GitHub 的深蓝灰。
+   取值直接对齐 design-system.css 的暗色 token，不再用"看起来差不多"的紫灰。 */
+.cwd-comments-container[data-theme="dark"],
+:root.dark .cwd-comments-container,
+[data-theme='dark'] .cwd-comments-container {
   --cwd-primary: #c2a9e4 !important;
-  --cwd-primary-hover: #d4c0ed !important;
-  --cwd-text: #e8dff0 !important;
-  --cwd-text-secondary: #b8a5c9 !important;
+  --cwd-primary-hover: #d8c9ef !important;
+  --cwd-text: #d8d0e0 !important;
+  --cwd-text-secondary: #9a8aab !important;
 
-  --cwd-bg: rgba(26, 15, 33, 0.8) !important;
-  --cwd-bg-input: rgba(45, 27, 61, 0.4) !important;
-  --cwd-bg-secondary: transparent !important;
-  --cwd-bg-reply: rgba(194, 169, 228, 0.1) !important;
-  --cwd-bg-hover: rgba(194, 169, 228, 0.1) !important;
-  --cwd-border: rgba(194, 169, 228, 0.2) !important;
+  --cwd-bg: rgba(22, 16, 24, 0.82) !important;
+  --cwd-bg-input: rgba(30, 22, 36, 0.72) !important;
+  --cwd-bg-secondary: rgba(30, 22, 36, 0.6) !important;
+  --cwd-bg-reply: rgba(160, 140, 180, 0.08) !important;
+  --cwd-bg-hover: rgba(160, 140, 180, 0.08) !important;
+
+  --cwd-border: rgba(160, 140, 180, 0.2) !important;
+  --cwd-border-light: rgba(160, 140, 180, 0.12) !important;
+  --cwd-border-active: rgba(194, 169, 228, 0.45) !important;
+
+  /* widget 暗色内置值是 GitHub 深蓝灰（#161b22）和蓝 primary(#58a6ff），
+     与紫色主题冲突的就是这些没被覆盖的变量 */
+  --cwd-bg-avatar: rgba(160, 140, 180, 0.12) !important;
+  --cwd-bg-disabled: rgba(160, 140, 180, 0.08) !important;
+  --cwd-error: #e5484d !important;
+  --cwd-bg-error: rgba(229, 72, 77, 0.12) !important;
+  --cwd-border-error: rgba(229, 72, 77, 0.5) !important;
 }
 
 
@@ -64,10 +87,13 @@
   --cwd-bg-input: rgba(243, 238, 248, 0.6) !important;
 }
 
-/* Dark Mode Variables - More Transparent */
-.cwd-comments-container[data-theme="dark"] {
-  --cwd-bg: rgba(26, 15, 33, 0.8) !important;
-  --cwd-bg-input: rgba(45, 27, 61, 0.4) !important;
+/* Dark Mode Variables —— 与上面暗色块保持一致，不要在这里再写一套旧值，
+   否则后面的 !important 会把暗色调回 GitHub 深蓝灰。 */
+.cwd-comments-container[data-theme="dark"],
+:root.dark .cwd-comments-container,
+[data-theme='dark'] .cwd-comments-container {
+  --cwd-bg: rgba(22, 16, 24, 0.82) !important;
+  --cwd-bg-input: rgba(30, 22, 36, 0.72) !important;
 }
 
 /* Remove excessive internal borders and backgrounds */
@@ -173,17 +199,23 @@
   opacity: 0.7;
 }
 
-/* Code blocks inside comments */
+/* Code blocks inside comments —— 跟随站点代码块配色，不要写死黑底 */
 .cwd-comment-content pre {
-  background: rgba(0, 0, 0, 0.5) !important;
-  /* Darker bg for code */
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  background: var(--code-bg, rgba(0, 0, 0, 0.35)) !important;
+  border: 1px solid var(--border-light, rgba(255, 255, 255, 0.1)) !important;
   border-radius: 8px !important;
+  color: var(--code-text, inherit) !important;
 }
 
 .cwd-comment-content code {
-  background: rgba(194, 169, 228, 0.15) !important;
-  color: var(--cwd-primary) !important;
+  background: var(--inline-code-bg, rgba(194, 169, 228, 0.15)) !important;
+  color: var(--inline-code-text, var(--cwd-primary)) !important;
   padding: 2px 6px !important;
   border-radius: 4px !important;
+}
+
+/* 暗色下主色是浅紫，白字对比度不够，改用深色字 */
+:root.dark .cwd-btn-primary,
+[data-theme='dark'] .cwd-btn-primary {
+  color: #1b1024 !important;
 }

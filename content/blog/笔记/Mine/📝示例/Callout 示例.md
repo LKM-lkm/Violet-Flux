@@ -2,10 +2,8 @@
 title: Nuxt UI Callout 示例
 description: 展示如何使用 Nuxt UI Callout 组件
 tags: [示例, Nuxt UI]
-lastModified: "2026-07-26T11:51:36.448Z"
+lastModified: "2026-11-28T14:53:55.425Z"
 ---
-
-# Nuxt UI Callout 示例
 
 这个页面展示了如何在 Markdown 中使用 Nuxt UI 的 Callout 组件。
 

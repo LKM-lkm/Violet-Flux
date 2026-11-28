@@ -78,7 +78,10 @@
   /* === 字体系统 === */
   --font-sans: 'Geist Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-display: 'Bricolage Grotesque', var(--font-sans);
-  --font-mono: 'Fira Code', 'Cascadia Code', 'SF Mono', monospace;
+  --font-mono: 'Fira Code', 'Cascadia Code', 'SF Mono', Consolas, 'JetBrains Mono',
+    /* 中文回退：不加这几条，Windows 上代码里的中文会掉进 generic monospace
+       的默认宋体（SimSun），小字号笔画发虚像加粗。 */
+    'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', monospace;
   
   /* === 字体大小 === */
   --text-xs: 0.75rem;

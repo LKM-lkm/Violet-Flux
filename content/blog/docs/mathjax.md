@@ -2,10 +2,8 @@
 title: MathJax 数学公式
 description: MathJax v4 的接入方式、可用定界符与语法、旧语法迁移和排查清单
 tags: [文档, MathJax]
-lastModified: "2026-10-18T02:30:05.455Z"
+lastModified: "2026-11-28T14:53:55.340Z"
 ---
-
-# MathJax 数学公式
 
 Violet Flux 通过 CDN 加载 MathJax v4，在 `nuxt.config.ts` 的 `app.head.script` 中注入全局配置，再由客户端插件在页面挂载后手动触发排版；`package.json` 里没有 MathJax 依赖。
 

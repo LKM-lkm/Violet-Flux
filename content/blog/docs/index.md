@@ -2,10 +2,8 @@
 title: 项目文档
 description: Violet Flux 的开发文档索引
 tags: [文档]
-lastModified: "2026-11-15T03:47:31.586Z"
+lastModified: "2026-11-28T14:53:55.328Z"
 ---
-
-# 项目文档
 
 Violet Flux 自身的开发文档。原来的 11 份零散文档已经合并成下面 5 篇，过时内容全部按当前代码核对更正。
 
