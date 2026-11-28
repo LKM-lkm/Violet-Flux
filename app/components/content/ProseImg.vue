@@ -37,10 +37,10 @@
                   :src="resolvedSrc"
                   :alt="alt"
                   class="lightbox-img"
-                  :class="{ 'is-zoomed': zoomed, 'is-portrait': isPortrait }"
+                  :class="{ 'is-zoomed': zoomed, 'is-portrait': isPortrait, 'is-zoomable': canZoom }"
                   :style="displaySize"
                   @load="onLightboxImgLoad"
-                  @click.stop="zoomed = !zoomed"
+                  @click.stop="toggleZoom"
                 />
               </div>
             </LiquidGlass>
@@ -95,16 +95,6 @@ const zoomed = ref(false)
 // 左右/上下仍可滚动查看边缘。布局用 flex-start + margin:auto 保证超宽图两侧都可达。
 const scrollWrapper = ref(null)
 
-// 图片尺寸由 displaySize 内联样式给出，等 DOM 更新后再定位滚动中心。
-watch(zoomed, (v) => {
-  if (!v) return
-  nextTick(() => requestAnimationFrame(() => {
-    const w = scrollWrapper.value
-    if (!w) return
-    w.scrollLeft = (w.scrollWidth - w.clientWidth) / 2
-    w.scrollTop = (w.scrollHeight - w.clientHeight) / 2
-  }))
-})
 // 图片原始尺寸。所有显示尺寸都由它算出，不再用一堆互相打架的 max-* CSS。
 const natural = ref({ w: 0, h: 0 })
 const { width: viewportWidth, height: viewportHeight } = useWindowSize()
@@ -113,6 +103,27 @@ const isPortrait = computed(() => {
   const { w, h } = natural.value
   return w > 0 && h / w > 1.25
 })
+
+// 只有长竖图才需要"放大看原图"：宽图适应屏幕已经比正文缩略图大，
+// 放大到原尺寸只会引入横向滚动。普通图点击不做任何事，保持适应屏幕。
+const canZoom = computed(() => isPortrait.value)
+
+const toggleZoom = () => {
+  if (!canZoom.value) return
+  zoomed.value = !zoomed.value
+  if (zoomed.value) centerZoomScroll()
+}
+
+// 放大后把视口放到图片中心，初始看到主体而不是左上角。
+// 不用 watch：Teleport + Transition 下 ref 时序不稳，显式函数里等 DOM 更新即可。
+const centerZoomScroll = () => {
+  nextTick(() => setTimeout(() => {
+    const w = scrollWrapper.value
+    if (!w) return
+    w.scrollLeft = (w.scrollWidth - w.clientWidth) / 2
+    w.scrollTop = (w.scrollHeight - w.clientHeight) / 2
+  }, 0))
+}
 // 灯箱里的实际显示尺寸：适应时等比缩小，但竖图只受宽度约束；点击后显示原图尺寸。
 const displaySize = computed(() => {
   const { w, h } = natural.value
@@ -495,6 +506,11 @@ const resolvedSrc = computed(() => {
   height: auto;
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
+  cursor: default;
+}
+
+/* 只有长图能点开放大，光标才给提示 */
+.lightbox-img.is-zoomable {
   cursor: zoom-in;
 }
 
